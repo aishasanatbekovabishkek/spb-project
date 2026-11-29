@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import jwt
+import pytest
 
 from app.config import settings
 
@@ -349,6 +350,8 @@ def test_status_and_history_rollback_together(client, auth):
     ).json()["items"]
     assert len(history) == 1
 
+
+@pytest.mark.parametrize("db_sessions", ["sqlite", "postgresql"], indirect=True)
 def test_demo_source_full_mvp_flow(client, auth, monkeypatch):
     from main import app
     from app.provider import get_provider

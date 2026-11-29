@@ -41,7 +41,25 @@ class StubProvider:
 
 
 @pytest.fixture
-def client():
+def db_sessions(request):
+    if getattr(request, "param", "sqlite") == "postgresql":
+        from app.database import engine as pg_engine
+
+        if (pg_engine.dialect.name, pg_engine.url.database) != (
+            "postgresql", "job_tracker_test"
+        ):
+            pytest.fail("Run this case on job_tracker_test using Docker Compose")
+
+        with pg_engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                yield sessionmaker(
+                    bind=connection, join_transaction_mode="create_savepoint"
+                )
+            finally:
+                transaction.rollback()
+        return
+
     engine = create_engine(
         "sqlite://",
         poolclass=StaticPool,
@@ -53,20 +71,23 @@ def client():
         connection.execute("PRAGMA foreign_keys=ON")
 
     Base.metadata.create_all(engine)
-    sessions = sessionmaker(bind=engine)
+    try:
+        yield sessionmaker(bind=engine)
+    finally:
+        engine.dispose()
 
+
+@pytest.fixture
+def client(db_sessions, monkeypatch):
     def database():
-        with sessions() as db:
+        with db_sessions() as db:
             yield db
 
-    app.dependency_overrides[get_db] = database
-    app.dependency_overrides[get_provider] = StubProvider
+    monkeypatch.setitem(app.dependency_overrides, get_db, database)
+    monkeypatch.setitem(app.dependency_overrides, get_provider, StubProvider)
 
     with TestClient(app) as test_client:
         yield test_client
-
-    app.dependency_overrides.clear()
-    engine.dispose()
 
 
 @pytest.fixture
