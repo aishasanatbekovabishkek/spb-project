@@ -2,31 +2,39 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 
 export const options = {
-  vus: 50, // 50 виртуальных пользователей
-  duration: '30s', // в течение 30 секунд
+  vus: 50,
+  duration: '30s',
+  thresholds: {
+    http_req_duration: ['p(95)<500'],
+    http_req_failed: ['rate<0.05'],
+    checks: ['rate>0.95'],
+  },
 };
 
-export default function () {
+const BASE_URL = __ENV.BASE_URL || 'http://host.docker.internal:8001';
 
-  const BASE_URL = 'http://localhost:8000';
-  
-  // 1. Поиск вакансий
-  const searchRes = http.get(⁠ ${BASE_URL}/api/vacancies?search=python&mode=demo ⁠);
+export default function () {
+  const searchRes = http.get(
+    ⁠ ${BASE_URL}/api/v1/vacancies?query=python ⁠
+  );
+
   check(searchRes, {
     'search is 200': (r) => r.status === 200,
   });
 
-  // 2. Регистрация
-  const randomEmail = ⁠ user_${Math.random().toString(36).substring(7)}@test.com ⁠;
-  const payload = JSON.stringify({
-    email: randomEmail,
-    password: 'Password123!',
-    full_name: 'Test User'
-  });
-  const params = { headers: { 'Content-Type': 'application/json' } };
-  
-  const registerRes = http.post(⁠ ${BASE_URL}/api/auth/register ⁠, payload, params);
-  
+  const randomEmail =
+    ⁠ user_${__VU}_${__ITER}_${Date.now()}@test.com ⁠;
+
+  const registerRes = http.post(
+    ⁠ ${BASE_URL}/api/v1/auth/register ⁠,
+    JSON.stringify({
+      email: randomEmail,
+      password: 'Password123!',
+    }),
+    {
+      headers: { 'Content-Type': 'application/json' },
+    }
+  );
 
   check(registerRes, {
     'register is 201': (r) => r.status === 201,
